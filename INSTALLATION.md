@@ -1,21 +1,23 @@
-﻿# GRG AutoVoter V2 - Installation Guide
+# GRG AutoVoter V2 - Installation Guide
+
+## Download
+
+Download [GRG-AutoVoter-V2-v0.2.0.zip](https://github.com/alienyodathegraduate/GRG-GuruShots-AutoVoter-V2/releases/download/v0.2.0/GRG-AutoVoter-V2-v0.2.0.zip), extract it, and follow the instructions below.
 
 ## Requirements
 
 - Google Chrome
 - A GuruShots account
-- The GRG AutoVoter V2 project ZIP file
 
 ## Installation
 
-1. Download `GRG-AutoVoter-V2.zip` from the project's GitHub Releases page.
-2. Extract the ZIP file to a permanent folder on your computer.
-3. Open Google Chrome.
-4. Navigate to `chrome://extensions`.
-5. Enable **Developer mode** using the switch in the top-right corner.
-6. Click **Load unpacked**.
-7. Select the extracted GRG AutoVoter V2 folder containing `manifest.json`.
-8. The GRG AutoVoter extension should now appear in your extensions list.
+1. Extract `GRG-AutoVoter-V2-v0.2.0.zip` to a permanent folder on your computer.
+2. Open Google Chrome.
+3. Navigate to `chrome://extensions`.
+4. Enable **Developer mode** using the switch in the top-right corner.
+5. Click **Load unpacked**.
+6. Select the extracted GRG AutoVoter V2 folder containing `manifest.json`.
+7. The GRG AutoVoter extension should now appear in your extensions list.
 
 ## How to Use
 
