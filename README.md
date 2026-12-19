@@ -1,4 +1,4 @@
-﻿# GRG AutoVoter V2
+# GRG GuruShots AutoVoter V2
 
 A Chrome extension for controlled, one-click voting sessions on GuruShots.
 
