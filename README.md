@@ -4,6 +4,8 @@ A Chrome extension for controlled, one-click voting sessions on GuruShots.
 
 **Version:** 0.2.0
 
+**[Download GRG AutoVoter V2 (v0.2.0)](https://github.com/alienyodathegraduate/GRG-GuruShots-AutoVoter-V2/releases/download/v0.2.0/GRG-AutoVoter-V2-v0.2.0.zip)**
+
 ## Dashboard
 
 The dashboard displays your active GuruShots challenges in one compact panel.
