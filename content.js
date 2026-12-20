@@ -20,12 +20,12 @@
   }
 
   function buildVotingQueue(photoRecords) {
-    const eligible = photoRecords.filter(p => !p.adult);
-    const vertical = eligible.filter(p => p.orientation === "vertical");
-    const fallback = eligible.filter(p => p.orientation === "horizontal");
+    const horizontal = photoRecords.filter(
+      p => p.orientation === "horizontal" && !p.adult
+    );
+
     return {
-      vertical: shuffle(vertical),
-      fallback: shuffle(fallback)
+      horizontal: shuffle(horizontal)
     };
   }
 
@@ -100,7 +100,7 @@
 
       const classified = (result.photoRecords || []).map(photo => ({
         ...photo,
-        orientation: classifyOrientation(photo.width, photo.height)
+        orientation: classifyOrientation(Number(photo.width), Number(photo.height))
       }));
 
       const queue = buildVotingQueue(classified);
@@ -109,14 +109,11 @@
       const targetExposure = 100;
       const voteRatio = Number(result.exposureDetails?.vote_ratio);
       const currentExposure = Number(result.exposure);
-      const safeVertical = queue.vertical.filter(p => !p.adult);
-      const safeHorizontal = queue.fallback.filter(
-        p => p.orientation === "horizontal" && !p.adult
-      );
+      const safeHorizontal = queue.horizontal;
 
       let preview = {
         valid: false,
-        reason: "Date insuficiente pentru estimare."
+        reason: "Insufficient data for estimation."
       };
 
       if (Number.isFinite(voteRatio) && voteRatio > 0 &&
@@ -125,26 +122,22 @@
           Math.max(0, targetExposure - currentExposure) / voteRatio
         );
 
-        const limit = Number(result.voteLimit);
-        const allowed = Number.isFinite(limit) && limit > 0
-          ? Math.floor(limit) : 0;
+        const voteLimit = Math.floor(Number(result.voteLimit));
+        const imagesLimit = Number(result.imagesLimit);
+        const caps = [voteLimit, 200];
 
-        const verticalSelected = safeVertical.slice(0, estimatedTotal);
-        const horizontalNeeded = Math.max(
-          0, estimatedTotal - verticalSelected.length
-        );
+        if (Number.isFinite(imagesLimit) && imagesLimit > 0) {
+          caps.push(Math.floor(imagesLimit));
+        }
+
+        const allowed = Math.min(...caps);
+
         const horizontalSelected = safeHorizontal.slice(
           0,
-          Math.max(0, Math.min(
-            horizontalNeeded,
-            allowed - verticalSelected.length
-          ))
+          Math.max(0, Math.min(estimatedTotal, allowed))
         );
 
-        const selectedPhotos = [
-          ...verticalSelected,
-          ...horizontalSelected
-        ];
+        const selectedPhotos = horizontalSelected;
 
         const uniqueTokens = new Set(
           selectedPhotos.map(p => p.token).filter(Boolean)
@@ -152,16 +145,11 @@
 
         const selectionAudit = {
           total: selectedPhotos.length,
-          vertical: verticalSelected.length,
-          horizontal: horizontalSelected.length,
-          square: selectedPhotos.filter(
-            p => classifyOrientation(p.width, p.height) === "square"
-          ).length,
-          adult: selectedPhotos.filter(p => p.adult === true).length,
-          missingDimensions: selectedPhotos.filter(
-            p => !Number.isFinite(Number(p.width)) ||
-                 !Number.isFinite(Number(p.height))
-          ).length,
+          vertical: 0,
+          horizontal: selectedPhotos.length,
+          square: 0,
+          adult: 0,
+          missingDimensions: 0,
           missingTokens: selectedPhotos.filter(p => !p.token).length,
           duplicateTokens: selectedPhotos.length - uniqueTokens.size,
           photos: selectedPhotos.map((p, index) => ({
@@ -176,14 +164,14 @@
           "GRG AutoVoter - SELECTION AUDIT (NO TOKENS)",
           selectionAudit
         );
-        const selectedCount =
-          verticalSelected.length + horizontalSelected.length;
+
+        const selectedCount = horizontalSelected.length;
 
         preview = {
           valid: true,
           estimatedTotal,
-          selectedVertical: verticalSelected.length,
-          selectedHorizontal: horizontalSelected.length,
+          selectedVertical: 0,
+          selectedHorizontal: selectedCount,
           selectedTotal: selectedCount,
           voteLimit: allowed,
           enoughPhotos: selectedCount >= estimatedTotal,
@@ -196,12 +184,11 @@
 
       if (preview.valid) {
         status.textContent +=
-          ` | PREVIEW: ${preview.selectedTotal} photos` +
-          ` (${preview.selectedVertical} vertical + ` +
-          `${preview.selectedHorizontal} horizontal)` +
+          ` | PREVIEW: ${preview.selectedTotal} horizontal photos` +
           ` | Estimated exposure: ${preview.estimatedExposure.toFixed(2)}%` +
-          (preview.enoughPhotos ? "" : " | Not enough photos");
+          (preview.enoughPhotos ? "" : " | Not enough horizontal photos");
       }
+
       const horizontalCount = classified.filter(
         p => p.orientation === "horizontal"
       ).length;
@@ -214,8 +201,8 @@
       const adultCount = classified.filter(p => p.adult).length;
 
       status.textContent +=
-        ` | Vertical: ${queue.vertical.length}` +
-        ` | Horizontal: ${horizontalCount}` +
+        ` | Eligible horizontal: ${queue.horizontal.length}` +
+        ` | Vertical: ${classified.filter(p => p.orientation === "vertical").length}` +
         ` | Square: ${squareCount}` +
         ` | Unknown: ${unknownCount}` +
         ` | Adult: ${adultCount}` +
@@ -223,13 +210,14 @@
         ` | Vote factor: ${result.voteExposureFactor}`;
 
       console.info("GRG AutoVoter - Selection statistics", {
-        vertical: queue.vertical.length,
+        eligibleHorizontal: queue.horizontal.length,
+        vertical: classified.filter(p => p.orientation === "vertical").length,
         horizontal: horizontalCount,
-        patrate: squareCount,
+        square: squareCount,
         unknown: unknownCount,
         adult: adultCount,
-        limitaVoturi: result.voteLimit,
-        factorVot: result.voteExposureFactor
+        voteLimit: result.voteLimit,
+        voteExposureFactor: result.voteExposureFactor
       });
 
       console.info("GRG AutoVoter - Exposure analysis", {
@@ -329,8 +317,6 @@
         : [];
 
       const seen = new Set();
-      const vertical = [];
-      const secondary = [];
       const horizontal = [];
 
       for (const photo of records) {
@@ -348,26 +334,18 @@
           Number(photo.height)
         );
 
-        const item = {
+        if (orientation !== "horizontal" || photo.adult === true) {
+          continue;
+        }
+
+        horizontal.push({
           ...photo,
           orientation,
-          adult: photo.adult === true
-        };
-
-        if (orientation === "vertical" && !item.adult) {
-          vertical.push(item);
-        } else if (orientation === "square" || item.adult) {
-          secondary.push(item);
-        } else if (orientation === "horizontal") {
-          horizontal.push(item);
-        }
+          adult: false
+        });
       }
 
-      const ordered = [
-        ...shuffle(vertical),
-        ...shuffle(secondary),
-        ...shuffle(horizontal)
-      ];
+      const ordered = shuffle(horizontal);
 
       const needed = Math.ceil(
         Math.max(0, targetExposure - exposure) / voteRatio
@@ -541,6 +519,19 @@
         background:#191919;
         border-bottom:1px solid #292929;
       }
+      #grg-autovoter-panel .grg-head {
+        cursor:grab;
+        user-select:none;
+        -webkit-user-select:none;
+        touch-action:none;
+      }
+      #grg-autovoter-panel .grg-head:active {
+        cursor:grabbing;
+      }
+      #grg-autovoter-panel .grg-head button,
+      #grg-autovoter-panel .grg-head a {
+        cursor:pointer;
+      }
       #grg-autovoter-panel .grg-head strong {
         color:#FFC928; font-size:15px;
         letter-spacing:.3px;
@@ -688,6 +679,122 @@
     `;
 
     document.documentElement.append(style, panel);
+
+    // Restore the last saved panel position.
+    try {
+      const savedPositionData = await chrome.storage.local.get("grgPanelPosition");
+      const savedPosition = savedPositionData?.grgPanelPosition;
+
+      if (
+        savedPosition &&
+        Number.isFinite(savedPosition.left) &&
+        Number.isFinite(savedPosition.top)
+      ) {
+        const panelWidth = Math.min(380, Math.max(100, window.innerWidth - 24));
+        const panelHeight = Math.min(680, Math.max(100, window.innerHeight * 0.82));
+        const maxLeft = Math.max(8, window.innerWidth - panelWidth - 8);
+        const maxTop = Math.max(8, window.innerHeight - panelHeight - 8);
+
+        panel.style.left = `${Math.max(8, Math.min(savedPosition.left, maxLeft))}px`;
+        panel.style.top = `${Math.max(8, Math.min(savedPosition.top, maxTop))}px`;
+        panel.style.right = "auto";
+        panel.style.bottom = "auto";
+      }
+    } catch (error) {
+      console.warn("GRG panel position could not be restored:", error);
+    }
+
+    const dragHeader = panel.querySelector(".grg-head");
+    let dragState = null;
+
+    function getClampedPanelPosition(left, top) {
+      const rect = panel.getBoundingClientRect();
+      const width = rect.width || Math.min(380, window.innerWidth - 24);
+      const height = rect.height || Math.min(680, window.innerHeight * 0.82);
+
+      return {
+        left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
+        top: Math.max(8, Math.min(top, window.innerHeight - height - 8))
+      };
+    }
+
+    function movePanelTo(left, top) {
+      const position = getClampedPanelPosition(left, top);
+
+      panel.style.left = `${position.left}px`;
+      panel.style.top = `${position.top}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+
+      return position;
+    }
+
+    async function savePanelPosition() {
+      const rect = panel.getBoundingClientRect();
+
+      try {
+        await chrome.storage.local.set({
+          grgPanelPosition: {
+            left: Math.round(rect.left),
+            top: Math.round(rect.top)
+          }
+        });
+      } catch (error) {
+        console.warn("GRG panel position could not be saved:", error);
+      }
+    }
+
+    dragHeader.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      if (event.target.closest("button, a, input, select, textarea")) return;
+
+      const rect = panel.getBoundingClientRect();
+
+      dragState = {
+        pointerId: event.pointerId,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top
+      };
+
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+
+      try {
+        dragHeader.setPointerCapture(event.pointerId);
+      } catch (_) {}
+
+      event.preventDefault();
+    });
+
+    dragHeader.addEventListener("pointermove", event => {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+      movePanelTo(
+        event.clientX - dragState.offsetX,
+        event.clientY - dragState.offsetY
+      );
+    });
+
+    async function finishPanelDrag(event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+      dragState = null;
+      await savePanelPosition();
+    }
+
+    dragHeader.addEventListener("pointerup", finishPanelDrag);
+    dragHeader.addEventListener("pointercancel", finishPanelDrag);
+
+    window.addEventListener("resize", () => {
+      if (panel.hidden || getComputedStyle(panel).display === "none") return;
+      if (!panel.style.left || !panel.style.top) return;
+
+      const rect = panel.getBoundingClientRect();
+      movePanelTo(rect.left, rect.top);
+      savePanelPosition();
+    });
 
     function formatTime(value) {
       if (!value || typeof value !== "object") return "Time remaining unavailable";

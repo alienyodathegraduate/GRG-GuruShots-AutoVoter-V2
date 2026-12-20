@@ -1,6 +1,6 @@
 const DEFAULTS = {
   targetExposure: 100,
-  selectionMode: "vertical-first",
+  selectionMode: "horizontal-random",
   randomize: true,
   sessionState: "stopped"
 };

@@ -1,10 +1,8 @@
-# GRG GuruShots AutoVoter V2
+# GRG AutoVoter V2
 
 A Chrome extension for controlled, one-click voting sessions on GuruShots.
 
-**Version:** 0.2.0
-
-**[Download GRG AutoVoter V2 (v0.2.0)](https://github.com/alienyodathegraduate/GRG-GuruShots-AutoVoter-V2/releases/download/v0.2.0/GRG-AutoVoter-V2-v0.2.0.zip)**
+**Version:** 0.2.1
 
 ## Dashboard
 
@@ -23,7 +21,7 @@ The panel can also be minimized while keeping the title and support link visible
 - Provides an individual **VOTE** button for each challenge.
 - Performs one voting batch for the selected challenge per click.
 - Aims to fill the selected challenge exposure to 100%.
-- Prioritizes eligible vertical photos, then considers horizontal and square photos when needed.
+- Selects and randomly shuffles eligible horizontal photos only. Vertical, square, unknown, and adult photos are excluded.
 - Validates selected photo tokens and vote limits before submission.
 - Does not automatically retry uncertain vote submissions.
 - Opens only when the user clicks the Chrome toolbar extension icon.
@@ -78,4 +76,4 @@ https://ko-fi.com/grgautovoter
 
 ## Version
 
-0.2.0
+0.2.1
