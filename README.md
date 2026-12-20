@@ -1,6 +1,6 @@
-# GRG AutoVoter V2
+# GuruShots Auto Voter - Chrome Extension
 
-A Chrome extension for controlled, one-click voting sessions on GuruShots.
+GuruShots Auto Voter is a Chrome extension for controlled, manual voting in GuruShots challenges. Open the compact dashboard from the Chrome toolbar and start a one-shot voting batch only for the challenge you select.
 
 **Version:** 0.2.1
 
@@ -30,7 +30,7 @@ The panel can also be minimized while keeping the title and support link visible
 
 ## Controlled Voting
 
-GRG AutoVoter V2 does not perform background or automatic voting.
+GuruShots Auto Voter does not perform background or automatic voting.
 
 To start a voting session:
 
@@ -73,6 +73,12 @@ Use the extension only with an account you are authorized to access.
 If you find GRG AutoVoter useful, you can support its development:
 
 https://ko-fi.com/grgautovoter
+
+## Third-Party Disclaimer
+
+This is an independent, unofficial third-party project. It is not affiliated with, associated with, sponsored by, endorsed by, or officially connected to GuruShots or its owners, operators, or affiliates.
+
+GuruShots is not responsible for this extension or its functionality. The name GuruShots and all related trademarks, logos, and brand assets are the property of their respective owners. Their use is solely for identification and compatibility purposes and does not imply any official relationship, authorization, or endorsement.
 
 ## Version
 
