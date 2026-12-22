@@ -849,7 +849,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             completed = true;
           }
 
-          if (i < 9) await sleep(3500);
+          if (i < 9) await sleep(2000);
         }
 
         if (!completed) {
