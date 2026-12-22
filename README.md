@@ -19,7 +19,7 @@ The panel can be minimized while keeping its title and support link visible.
 - Displays multiple active challenges in one compact dashboard.
 - Shows challenge exposure, votes, rank, and remaining time.
 - Provides an individual **VOTE** button for one-shot manual voting.
-- Supports manual TURBO play, including Classic and SNAP modes.
+- Supports user-started automatic gameplay for TURBO Classic and SNAP modes.
 - Prioritizes eligible vertical photos, then considers horizontal and square photos when needed.
 - Validates photo tokens and vote limits before submission.
 - Optional **Auto Exposure**, disabled by default.
@@ -35,9 +35,39 @@ The panel can be minimized while keeping its title and support link visible.
 - Does not use paid unlocks or coins.
 - Includes a direct Ko-fi support link.
 
-## Manual Voting and TURBO
+## Manual Voting
 
 Manual **VOTE** remains user-initiated and one-shot. Select a challenge and click its **VOTE** button. Manual VOTE and TURBO are not affected by the per-challenge Auto Exposure checkbox.
+
+## TURBO: automatic gameplay started manually
+
+The **TURBO** button starts the extension's automatic gameplay for the TURBO mode currently assigned to that challenge by GuruShots. The user must click the button; TURBO is not started automatically in the background and has no separate Auto TURBO scheduler.
+
+Before starting, the extension refreshes the active challenge data and verifies the challenge is still open and that GuruShots reports a supported TURBO mode and a playable state. The mode is detected from the server; the extension does not let the user force Classic or SNAP when the server reports a different mode.
+
+### TURBO Classic
+
+- The extension requests the current Classic TURBO battle from GuruShots.
+- It processes unresolved image pairs in the order returned by the server; pairs already resolved by the server are skipped.
+- For each unresolved pair, it submits a selection for the first image. If GuruShots does not confirm that selection as successful, it waits briefly and tries the second image.
+- It continues through the available pairs until the server reports a win or the battle data is exhausted.
+- The result shown in the dashboard reports whether the game was won and summarizes played, correct, flipped, and unsuccessful pairs.
+
+### TURBO SNAP
+
+- The extension requests a SNAP session from GuruShots and validates the session response before submitting answers.
+- A SNAP session contains 10 image positions. The extension submits a **YES** answer for each remaining position in that session.
+- Answers are sent sequentially, with a short delay between submissions.
+- SNAP is reported as complete only when GuruShots confirms successful completion on the final position.
+- If a response is unsuccessful or completion cannot be confirmed, the run stops and reports the problem. It does not automatically retry a failed SNAP submission.
+
+### TURBO safety and availability
+
+- TURBO is available only when the server confirms the challenge's current mode and a playable state (including a timer that has reached its opening time).
+- The challenge must still be active and not closed.
+- Only one run per challenge can execute at a time. TURBO shares the per-challenge execution lock with manual VOTE and Auto Exposure.
+- The per-challenge Auto Exposure checkbox does not disable TURBO.
+- TURBO uses the authenticated GuruShots session already available to the extension. It does not use paid unlocks or coins.
 
 ## Auto Exposure
 
