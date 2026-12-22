@@ -45,9 +45,27 @@
       <ul>
         <li>View active challenges with exposure, votes, rank, and remaining time.</li>
         <li>Use the individual VOTE button for one manually initiated voting batch.</li>
-        <li>Play manual TURBO Classic and SNAP modes.</li>
+        <li>Start automatic TURBO Classic or SNAP gameplay with one manual click.</li>
         <li>Eligible photos are prioritized and validated before submission.</li>
       </ul>
+    </section>
+    <section>
+      <h2>TURBO Classic and SNAP</h2>
+      <p>The TURBO button starts automatic gameplay only after you click it. It does not run in the background and is not scheduled by Auto Exposure. The extension detects the current mode from GuruShots and checks that the challenge is active and the mode is ready.</p>
+      <h3>Classic</h3>
+      <ul>
+        <li>Requests the current Classic battle and skips pairs already resolved by the server.</li>
+        <li>For each unresolved pair, submits the first image; if it is not confirmed successful, it tries the second image after a short delay.</li>
+        <li>Continues until GuruShots reports a win or the available pairs are exhausted.</li>
+      </ul>
+      <h3>SNAP</h3>
+      <ul>
+        <li>Starts and validates a server SNAP session containing 10 image positions.</li>
+        <li>Submits YES for each remaining position sequentially, with a short delay.</li>
+        <li>Reports completion only after GuruShots confirms the final position.</li>
+        <li>Stops on an unsuccessful or unconfirmed response and does not automatically retry a failed SNAP submission.</li>
+      </ul>
+      <p>Only one run per challenge can execute at a time. The Auto Exposure checkbox does not disable TURBO. TURBO does not use paid unlocks or coins.</p>
     </section>
     <section>
       <h2>Optional Auto Exposure</h2>
