@@ -27,6 +27,37 @@
 
 Manual VOTE remains one-shot and user-initiated.
 
+## TURBO: automatic gameplay started manually
+
+The **TURBO** button automatically plays the mode GuruShots currently assigns to the selected challenge. You start it manually by clicking **TURBO**; it does not run automatically in the background and is not controlled by the Auto Exposure scheduler.
+
+The extension checks fresh server data to confirm that the challenge is active, has not closed, and that the reported TURBO mode is ready. The mode is detected automatically from GuruShots.
+
+### Classic
+
+1. The extension requests the current Classic TURBO battle.
+2. Already resolved image pairs are skipped.
+3. For each unresolved pair, it submits the first image as its selection.
+4. If the first selection is not confirmed successful, it waits briefly and tries the second image.
+5. It continues until GuruShots reports a win or there are no more unresolved pairs.
+6. The dashboard reports the outcome and a summary of the selections.
+
+### SNAP
+
+1. The extension starts a SNAP session and validates the session data.
+2. The session contains 10 image positions.
+3. It submits **YES** for each remaining image position, sequentially, with a short delay between submissions.
+4. SNAP is marked complete only when GuruShots confirms completion on the tenth position.
+5. If a submission fails or completion is not confirmed, the run stops and reports the error. Failed SNAP submissions are not automatically retried.
+
+### TURBO availability
+
+- TURBO works only when GuruShots reports Classic or SNAP and the mode is in a playable state.
+- A challenge must still be active and open.
+- Only one TURBO/VOTE/Auto Exposure run can operate on the same challenge at a time.
+- The Auto Exposure checkbox does not disable manual TURBO.
+- TURBO does not use paid unlocks or coins.
+
 ## Auto Exposure
 
 Auto Exposure is optional and OFF by default.
@@ -49,7 +80,7 @@ Keep an authenticated GuruShots tab open while using the extension.
 ## Important Behavior
 
 - Auto Exposure is OFF by default and must be enabled by the user.
-- Manual VOTE and TURBO remain manually initiated.
+- Manual VOTE is one-shot and user-initiated. TURBO gameplay is started manually with the TURBO button; its selections are then played automatically.
 - Auto Exposure only processes active, joined challenges with voting open and fresh exposure below the configured trigger.
 - The completion target is fixed at 100%.
 - Auto Exposure does not use paid unlocks or coins.
