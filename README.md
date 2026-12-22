@@ -1,45 +1,61 @@
-# GuruShots Auto Voter - Chrome Extension
+# GRG AutoVoter V2
 
-GuruShots Auto Voter is a Chrome extension for controlled, manual voting in GuruShots challenges. Open the compact dashboard from the Chrome toolbar and start a one-shot voting batch only for the challenge you select.
+A Chrome extension for controlled manual voting, optional automatic exposure filling, and manual TURBO play on GuruShots.
 
-**Version:** 0.2.1
+**Version:** 0.3.0
 
 ## Dashboard
 
-The dashboard displays your active GuruShots challenges in one compact panel.
+The dashboard displays active GuruShots challenges in one compact panel. It shows exposure, votes, rank, and remaining time, with an individual **VOTE** control for manual one-shot voting.
 
 ![GRG AutoVoter V2 Dashboard](screenshots/dashboard.png)
 
-The panel can also be minimized while keeping the title and support link visible.
+The panel can be minimized while keeping its title and support link visible.
 
 ![GRG AutoVoter V2 Minimized](screenshots/minimized.png)
 
 ## Features
 
-- Displays multiple active challenges in one dashboard.
+- Displays multiple active challenges in one compact dashboard.
 - Shows challenge exposure, votes, rank, and remaining time.
-- Provides an individual **VOTE** button for each challenge.
-- Performs one voting batch for the selected challenge per click.
-- Aims to fill the selected challenge exposure to 100%.
-- Selects and randomly shuffles eligible horizontal photos only. Vertical, square, unknown, and adult photos are excluded.
-- Validates selected photo tokens and vote limits before submission.
-- Does not automatically retry uncertain vote submissions.
-- Opens only when the user clicks the Chrome toolbar extension icon.
-- Supports a compact minimized panel.
+- Provides an individual **VOTE** button for one-shot manual voting.
+- Supports manual TURBO play, including Classic and SNAP modes.
+- Prioritizes eligible vertical photos, then considers horizontal and square photos when needed.
+- Validates photo tokens and vote limits before submission.
+- Optional **Auto Exposure**, disabled by default.
+- Configurable **Start Voting Below (%)** threshold (default 50%; range 1-100). A challenge is eligible only when fresh server exposure is strictly below the threshold.
+- Once triggered, Auto Exposure fills to a fixed 100% target. The target is not configurable.
+- Per-challenge Auto Exposure checkbox, enabled by default. Unchecking a challenge excludes it from Auto Exposure without affecting manual VOTE or TURBO.
+- Checkbox choices persist by challenge ID across refreshes and browser restarts.
+- Configurable normal check interval (1-60 minutes; default 10 minutes).
+- Configurable final-phase window (5, 10, 12, 15, 20, or 30 minutes; default 10 minutes). During this window, the scheduler checks every 30 seconds.
+- A live countdown beside **Refresh** shows the time remaining until the next scheduled Auto Exposure check. It reads the existing Chrome alarm and does not create extra voting cycles.
+- Shared per-challenge execution lock prevents overlapping Auto Exposure, manual VOTE, and TURBO runs.
+- Auto Exposure is stopped for challenges that are closed, not joined, not open for voting, at or above the configured trigger, or already at 100%.
+- Does not use paid unlocks or coins.
 - Includes a direct Ko-fi support link.
 
-## Controlled Voting
+## Manual Voting and TURBO
 
-GuruShots Auto Voter does not perform background or automatic voting.
+Manual **VOTE** remains user-initiated and one-shot. Select a challenge and click its **VOTE** button. Manual VOTE and TURBO are not affected by the per-challenge Auto Exposure checkbox.
 
-To start a voting session:
+## Auto Exposure
+
+Auto Exposure is OFF by default. Enable it only when you want the extension to automatically fill exposure on eligible active challenges.
 
 1. Open GuruShots and sign in.
-2. Click the GRG AutoVoter toolbar icon.
-3. Find the challenge you want to participate in.
-4. Click that challenge's **VOTE** button.
+2. Open the dashboard using the Chrome toolbar icon.
+3. Enable **Auto Exposure**.
+4. Set **Start Voting Below (%)**. The default is 50%; the allowed range is 1-100%.
+5. Set the normal check interval (default 10 minutes; configurable from 1 to 60 minutes).
+6. Choose the final-phase threshold (default 10 minutes).
+7. Use the checkbox beside each challenge to include or exclude it from Auto Exposure.
 
-Only the selected challenge is processed by that click. No other challenge is started automatically.
+Each cycle obtains fresh challenge and voting data before deciding whether to submit. A challenge is eligible only when its exposure is strictly below the configured trigger and voting is open. Once started, the target is fixed at 100%. At or above the trigger, the challenge is skipped; at 100%, no votes are submitted.
+
+If a submission response is uncertain, the next scheduled cycle re-reads current server exposure before deciding whether more votes are needed. There is no persistent per-challenge quarantine. The extension does not run overlapping cycles for the same challenge.
+
+The countdown is informational only. It displays the next Chrome alarm time and does not initiate checks itself.
 
 ## Installation
 
@@ -51,18 +67,14 @@ The extension is loaded locally in Chrome using **Developer mode** and **Load un
 
 ## Authentication and Data
 
-The extension requires an authenticated GuruShots session.
+The extension requires an authenticated GuruShots session. It reads the `gs_t` session token from the GuruShots page when needed and sends it to GuruShots API endpoints using the `X-TOKEN` request header.
 
-It reads the `gs_t` session token from the GuruShots page when needed and sends it to the official GuruShots API using the `X-TOKEN` request header.
-
-API requests are directed to GuruShots endpoints. The extension does not send the session token to Ko-fi. The Ko-fi support page opens only when the user clicks the support link.
-
-Use the extension only with an account you are authorized to access.
+The extension does not send the session token to Ko-fi. The Ko-fi support page opens only when the user clicks the support link. Use the extension only with an account you are authorized to access.
 
 ## Project Files
 
 - `manifest.json` - Chrome extension configuration and permissions.
-- `background.js` - Background service worker, API communication, validation, and vote submission.
+- `background.js` - Background service worker, API communication, scheduler, and vote submission.
 - `content.js` - GuruShots page integration and dashboard interface.
 - `icons/` - Extension icons.
 - `screenshots/` - Project screenshots.
@@ -76,10 +88,6 @@ https://ko-fi.com/grgautovoter
 
 ## Third-Party Disclaimer
 
-This is an independent, unofficial third-party project. It is not affiliated with, associated with, sponsored by, endorsed by, or officially connected to GuruShots or its owners, operators, or affiliates.
+GRG AutoVoter is an independent, unofficial third-party project. It is not affiliated with, associated with, sponsored by, endorsed by, or officially connected to GuruShots or its owners, operators, or affiliates.
 
-GuruShots is not responsible for this extension or its functionality. The name GuruShots and all related trademarks, logos, and brand assets are the property of their respective owners. Their use is solely for identification and compatibility purposes and does not imply any official relationship, authorization, or endorsement.
-
-## Version
-
-0.2.1
+GuruShots is not responsible for this extension or its functionality. The name GuruShots and all related names, logos, and trademarks belong to their respective owners. Their use is solely for identification and compatibility purposes and does not imply any official relationship, authorization, or endorsement.

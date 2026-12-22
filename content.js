@@ -20,12 +20,12 @@
   }
 
   function buildVotingQueue(photoRecords) {
-    const horizontal = photoRecords.filter(
-      p => p.orientation === "horizontal" && !p.adult
-    );
-
+    const eligible = photoRecords.filter(p => !p.adult);
+    const vertical = eligible.filter(p => p.orientation === "vertical");
+    const fallback = eligible.filter(p => p.orientation === "horizontal");
     return {
-      horizontal: shuffle(horizontal)
+      vertical: shuffle(vertical),
+      fallback: shuffle(fallback)
     };
   }
 
@@ -100,7 +100,7 @@
 
       const classified = (result.photoRecords || []).map(photo => ({
         ...photo,
-        orientation: classifyOrientation(Number(photo.width), Number(photo.height))
+        orientation: classifyOrientation(photo.width, photo.height)
       }));
 
       const queue = buildVotingQueue(classified);
@@ -109,11 +109,14 @@
       const targetExposure = 100;
       const voteRatio = Number(result.exposureDetails?.vote_ratio);
       const currentExposure = Number(result.exposure);
-      const safeHorizontal = queue.horizontal;
+      const safeVertical = queue.vertical.filter(p => !p.adult);
+      const safeHorizontal = queue.fallback.filter(
+        p => p.orientation === "horizontal" && !p.adult
+      );
 
       let preview = {
         valid: false,
-        reason: "Insufficient data for estimation."
+        reason: "Date insuficiente pentru estimare."
       };
 
       if (Number.isFinite(voteRatio) && voteRatio > 0 &&
@@ -122,22 +125,26 @@
           Math.max(0, targetExposure - currentExposure) / voteRatio
         );
 
-        const voteLimit = Math.floor(Number(result.voteLimit));
-        const imagesLimit = Number(result.imagesLimit);
-        const caps = [voteLimit, 200];
+        const limit = Number(result.voteLimit);
+        const allowed = Number.isFinite(limit) && limit > 0
+          ? Math.floor(limit) : 0;
 
-        if (Number.isFinite(imagesLimit) && imagesLimit > 0) {
-          caps.push(Math.floor(imagesLimit));
-        }
-
-        const allowed = Math.min(...caps);
-
+        const verticalSelected = safeVertical.slice(0, estimatedTotal);
+        const horizontalNeeded = Math.max(
+          0, estimatedTotal - verticalSelected.length
+        );
         const horizontalSelected = safeHorizontal.slice(
           0,
-          Math.max(0, Math.min(estimatedTotal, allowed))
+          Math.max(0, Math.min(
+            horizontalNeeded,
+            allowed - verticalSelected.length
+          ))
         );
 
-        const selectedPhotos = horizontalSelected;
+        const selectedPhotos = [
+          ...verticalSelected,
+          ...horizontalSelected
+        ];
 
         const uniqueTokens = new Set(
           selectedPhotos.map(p => p.token).filter(Boolean)
@@ -145,11 +152,16 @@
 
         const selectionAudit = {
           total: selectedPhotos.length,
-          vertical: 0,
-          horizontal: selectedPhotos.length,
-          square: 0,
-          adult: 0,
-          missingDimensions: 0,
+          vertical: verticalSelected.length,
+          horizontal: horizontalSelected.length,
+          square: selectedPhotos.filter(
+            p => classifyOrientation(p.width, p.height) === "square"
+          ).length,
+          adult: selectedPhotos.filter(p => p.adult === true).length,
+          missingDimensions: selectedPhotos.filter(
+            p => !Number.isFinite(Number(p.width)) ||
+                 !Number.isFinite(Number(p.height))
+          ).length,
           missingTokens: selectedPhotos.filter(p => !p.token).length,
           duplicateTokens: selectedPhotos.length - uniqueTokens.size,
           photos: selectedPhotos.map((p, index) => ({
@@ -164,14 +176,14 @@
           "GRG AutoVoter - SELECTION AUDIT (NO TOKENS)",
           selectionAudit
         );
-
-        const selectedCount = horizontalSelected.length;
+        const selectedCount =
+          verticalSelected.length + horizontalSelected.length;
 
         preview = {
           valid: true,
           estimatedTotal,
-          selectedVertical: 0,
-          selectedHorizontal: selectedCount,
+          selectedVertical: verticalSelected.length,
+          selectedHorizontal: horizontalSelected.length,
           selectedTotal: selectedCount,
           voteLimit: allowed,
           enoughPhotos: selectedCount >= estimatedTotal,
@@ -184,11 +196,12 @@
 
       if (preview.valid) {
         status.textContent +=
-          ` | PREVIEW: ${preview.selectedTotal} horizontal photos` +
+          ` | PREVIEW: ${preview.selectedTotal} photos` +
+          ` (${preview.selectedVertical} vertical + ` +
+          `${preview.selectedHorizontal} horizontal)` +
           ` | Estimated exposure: ${preview.estimatedExposure.toFixed(2)}%` +
-          (preview.enoughPhotos ? "" : " | Not enough horizontal photos");
+          (preview.enoughPhotos ? "" : " | Not enough photos");
       }
-
       const horizontalCount = classified.filter(
         p => p.orientation === "horizontal"
       ).length;
@@ -201,8 +214,8 @@
       const adultCount = classified.filter(p => p.adult).length;
 
       status.textContent +=
-        ` | Eligible horizontal: ${queue.horizontal.length}` +
-        ` | Vertical: ${classified.filter(p => p.orientation === "vertical").length}` +
+        ` | Vertical: ${queue.vertical.length}` +
+        ` | Horizontal: ${horizontalCount}` +
         ` | Square: ${squareCount}` +
         ` | Unknown: ${unknownCount}` +
         ` | Adult: ${adultCount}` +
@@ -210,14 +223,13 @@
         ` | Vote factor: ${result.voteExposureFactor}`;
 
       console.info("GRG AutoVoter - Selection statistics", {
-        eligibleHorizontal: queue.horizontal.length,
-        vertical: classified.filter(p => p.orientation === "vertical").length,
+        vertical: queue.vertical.length,
         horizontal: horizontalCount,
-        square: squareCount,
+        patrate: squareCount,
         unknown: unknownCount,
         adult: adultCount,
-        voteLimit: result.voteLimit,
-        voteExposureFactor: result.voteExposureFactor
+        limitaVoturi: result.voteLimit,
+        factorVot: result.voteExposureFactor
       });
 
       console.info("GRG AutoVoter - Exposure analysis", {
@@ -317,6 +329,8 @@
         : [];
 
       const seen = new Set();
+      const vertical = [];
+      const secondary = [];
       const horizontal = [];
 
       for (const photo of records) {
@@ -334,18 +348,26 @@
           Number(photo.height)
         );
 
-        if (orientation !== "horizontal" || photo.adult === true) {
-          continue;
-        }
-
-        horizontal.push({
+        const item = {
           ...photo,
           orientation,
-          adult: false
-        });
+          adult: photo.adult === true
+        };
+
+        if (orientation === "vertical" && !item.adult) {
+          vertical.push(item);
+        } else if (orientation === "square" || item.adult) {
+          secondary.push(item);
+        } else if (orientation === "horizontal") {
+          horizontal.push(item);
+        }
       }
 
-      const ordered = shuffle(horizontal);
+      const ordered = [
+        ...shuffle(vertical),
+        ...shuffle(secondary),
+        ...shuffle(horizontal)
+      ];
 
       const needed = Math.ceil(
         Math.max(0, targetExposure - exposure) / voteRatio
@@ -407,6 +429,9 @@
     const settings = await chrome.runtime.sendMessage({
       type: "GRG_GET_SETTINGS"
     });
+    const excludedChallenges = settings?.autoExposureExcludedChallenges &&
+      typeof settings.autoExposureExcludedChallenges === "object"
+        ? { ...settings.autoExposureExcludedChallenges } : {};
 
     if (document.getElementById("grg-autovoter-panel")) return;
 
@@ -460,16 +485,149 @@
     const toolbar = document.createElement("div");
     toolbar.className = "grg-toolbar";
 
-    const target = document.createElement("span");
-    target.textContent =
-      `Target exposure: ${Number(settings?.targetExposure) || 100}%`;
-
     const refresh = document.createElement("button");
     refresh.type = "button";
     refresh.className = "grg-refresh";
     refresh.textContent = "Refresh";
 
-    toolbar.append(target, refresh);
+    const timer = document.createElement("span");
+    timer.className = "grg-auto-timer";
+    timer.textContent = "--:--";
+    timer.setAttribute("aria-label", "Time until next Auto Exposure check");
+    timer.title = "Time until the next scheduled Auto Exposure check";
+    timer.style.cssText = "margin-left:auto;min-width:48px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;";
+
+    toolbar.append(refresh, timer);
+
+    let timerInterval = null;
+    let nextAutoExposureAt = null;
+    const updateAutoExposureTimer = async () => {
+      try {
+        const result = await chrome.runtime.sendMessage({
+          type: "GRG_GET_AUTO_EXPOSURE_ALARM"
+        });
+        nextAutoExposureAt = result?.enabled && Number.isFinite(result.scheduledTime)
+          ? result.scheduledTime : null;
+      } catch {
+        nextAutoExposureAt = null;
+      }
+      const render = () => {
+        if (!nextAutoExposureAt || autoToggle.checked !== true) {
+          timer.textContent = "--:--";
+          return;
+        }
+        const remaining = Math.max(0, Math.ceil((nextAutoExposureAt - Date.now()) / 1000));
+        const minutes = Math.floor(remaining / 60);
+        const seconds = remaining % 60;
+        timer.textContent = `${minutes}:${String(seconds).padStart(2, "0")}`;
+      };
+      render();
+    };
+    const startAutoExposureTimer = () => {
+      if (timerInterval) clearInterval(timerInterval);
+      updateAutoExposureTimer();
+      timerInterval = setInterval(() => {
+        if (nextAutoExposureAt == null || nextAutoExposureAt - Date.now() <= 0) {
+          updateAutoExposureTimer();
+        } else {
+          const remaining = Math.max(0, Math.ceil((nextAutoExposureAt - Date.now()) / 1000));
+          timer.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
+        }
+      }, 1000);
+    };
+    startAutoExposureTimer();
+
+    const autoRow = document.createElement("div");
+    autoRow.className = "grg-auto-settings";
+    const autoToggle = document.createElement("input");
+    autoToggle.type = "checkbox";
+    autoToggle.checked = settings?.autoExposureEnabled === true;
+    autoToggle.setAttribute("aria-label", "Enable Auto Exposure");
+    const autoLabel = document.createElement("label");
+    autoLabel.className = "grg-auto-heading";
+    autoLabel.textContent = "Auto Exposure";
+    autoLabel.style.fontWeight = "bold";
+    autoLabel.prepend(autoToggle);
+
+    const startInput = document.createElement("input");
+    startInput.type = "number";
+    startInput.min = "1";
+    startInput.max = "100";
+    startInput.step = "1";
+    startInput.value = String(settings?.startVotingBelow ?? 50);
+    startInput.title = "Start automatic voting only below this exposure percentage";
+    startInput.setAttribute("aria-label", "Start voting below exposure percentage");
+
+    const normalInput = document.createElement("input");
+    normalInput.type = "number";
+    normalInput.min = "1";
+    normalInput.max = "60";
+    normalInput.step = "1";
+    normalInput.value = String(settings?.autoExposureIntervalMinutes || 10);
+    normalInput.title = "Normal check interval in minutes";
+    normalInput.setAttribute("aria-label", "Normal check interval in minutes");
+
+    const finalSelect = document.createElement("select");
+    finalSelect.setAttribute("aria-label", "Final phase time threshold");
+    for (const minutes of [5,10,12,15,20,30]) {
+      const option = document.createElement("option");
+      option.value = String(minutes);
+      option.textContent = `${minutes} min`;
+      option.selected = Number(settings?.lastMinuteThreshold || 10) === minutes;
+      finalSelect.append(option);
+    }
+
+    const startField = document.createElement("label");
+    startField.className = "grg-auto-field";
+    const startLabel = document.createElement("span");
+    startLabel.textContent = "Start below (%):";
+    startField.append(startLabel, startInput);
+
+    const normalField = document.createElement("label");
+    normalField.className = "grg-auto-field";
+    const normalLabel = document.createElement("span");
+    normalLabel.textContent = "Check interval (min):";
+    normalField.append(normalLabel, normalInput);
+
+    const finalField = document.createElement("label");
+    finalField.className = "grg-auto-field";
+    const finalLabel = document.createElement("span");
+    finalLabel.textContent = "Final (time left):";
+    finalField.append(finalLabel, finalSelect);
+
+    autoRow.append(autoLabel, startField, normalField, finalField);
+    const saveAutoExposureSettings = async () => {
+      const startBelow = Number(startInput.value);
+      if (!Number.isInteger(startBelow) || startBelow < 1 || startBelow > 100) throw new Error("Start Voting Below must be a whole number from 1 to 100 percent.");
+      const interval = Number(normalInput.value);
+      if (!Number.isInteger(interval) || interval < 1 || interval > 60) throw new Error("Normal check interval must be a whole number from 1 to 60 minutes.");
+      const r = await chrome.runtime.sendMessage({type:"GRG_SET_AUTO_EXPOSURE",enabled:autoToggle.checked,startVotingBelow:startBelow,autoExposureIntervalMinutes:interval,lastMinuteThreshold:Number(finalSelect.value)});
+      if (!r?.ok) throw new Error(r?.error || "Setting failed");
+      status.textContent = autoToggle.checked
+        ? `Auto Exposure enabled. Starts below ${startBelow}%; completes to 100%. Normal: every ${interval} min; final: every 30 sec.`
+        : `Settings saved. Starts below ${startBelow}%; completion target is 100%. Normal: every ${interval} min; final: every 30 sec.`;
+    };
+    autoToggle.addEventListener("change",async()=>{
+      autoToggle.disabled=true;
+      try { await saveAutoExposureSettings(); }
+      catch(e) { autoToggle.checked=!autoToggle.checked; status.textContent=e.message; }
+      finally {
+        autoToggle.disabled=false;
+        await updateAutoExposureTimer();
+      }
+    });
+    startInput.addEventListener("change",async()=>{
+      try { await saveAutoExposureSettings(); }
+      catch(e) { status.textContent=e.message; startInput.value=String(settings?.startVotingBelow ?? 50); }
+    });
+    normalInput.addEventListener("change",async()=>{
+      try { await saveAutoExposureSettings(); }
+      catch(e) { status.textContent=e.message; normalInput.value=String(settings?.autoExposureIntervalMinutes||10); }
+    });
+    finalSelect.addEventListener("change",async()=>{
+      try { await saveAutoExposureSettings(); }
+      catch(e) { status.textContent=e.message; }
+    });
 
     const status = document.createElement("div");
     status.className = "grg-status";
@@ -478,13 +636,13 @@
     const list = document.createElement("div");
     list.className = "grg-list";
 
-    main.append(toolbar, status, list);
+    main.append(toolbar, autoRow, status, list);
 
     const footer = document.createElement("footer");
     footer.className = "grg-footer";
     const note = document.createElement("small");
     note.textContent =
-      "One vote batch per click. No automatic voting or retries.";
+      "Manual VOTE is one batch per click. Auto Exposure is optional and OFF by default; uncertain submissions are never retried.";
 
     footer.append(note);
     panel.append(header, main, footer);
@@ -518,19 +676,6 @@
         padding:13px 15px;
         background:#191919;
         border-bottom:1px solid #292929;
-      }
-      #grg-autovoter-panel .grg-head {
-        cursor:grab;
-        user-select:none;
-        -webkit-user-select:none;
-        touch-action:none;
-      }
-      #grg-autovoter-panel .grg-head:active {
-        cursor:grabbing;
-      }
-      #grg-autovoter-panel .grg-head button,
-      #grg-autovoter-panel .grg-head a {
-        cursor:pointer;
       }
       #grg-autovoter-panel .grg-head strong {
         color:#FFC928; font-size:15px;
@@ -576,6 +721,47 @@
       }
       #grg-autovoter-panel .grg-refresh:hover {
         border-color:#FFC928;
+      }
+      #grg-autovoter-panel .grg-auto-settings {
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        gap:9px;
+        margin:0 0 10px;
+        padding:9px;
+        border:1px solid #343434;
+        border-radius:8px;
+        background:#191919;
+        color:#ddd;
+        font-size:11px;
+      }
+      #grg-autovoter-panel .grg-auto-heading {
+        grid-column:1 / -1;
+        display:flex;
+        align-items:center;
+        gap:7px;
+        min-width:0;
+        font-weight:bold;
+      }
+      #grg-autovoter-panel .grg-auto-field {
+        display:flex;
+        flex-direction:column;
+        gap:5px;
+        min-width:0;
+        color:#aaa;
+      }
+      #grg-autovoter-panel .grg-auto-field input,
+      #grg-autovoter-panel .grg-auto-field select {
+        display:block;
+        width:100%;
+        min-width:0;
+        max-width:100%;
+        box-sizing:border-box;
+        background:#242424;
+        color:#eee;
+        border:1px solid #555;
+        border-radius:5px;
+        padding:5px 6px;
+        font:inherit;
       }
       #grg-autovoter-panel .grg-status {
         flex:0 0 auto;
@@ -638,6 +824,21 @@
       #grg-autovoter-panel .grg-vote.complete {
         background:#292929; color:#aaa;
       }
+      #grg-autovoter-panel .grg-actions {
+        display:flex; align-items:center; gap:6px; flex:0 0 auto;
+      }
+      #grg-autovoter-panel .grg-turbo {
+        min-width:78px; padding:7px 11px;
+        border:1px solid #a78320; border-radius:6px;
+        background:#242018; color:#FFC928;
+        font-weight:bold; font-size:11px;
+      }
+      #grg-autovoter-panel .grg-turbo:hover:not(:disabled) {
+        background:#FFC928; color:#171717;
+      }
+      #grg-autovoter-panel .grg-turbo:disabled {
+        opacity:.48; cursor:not-allowed;
+      }
       #grg-autovoter-panel .grg-empty {
         padding:25px 12px; text-align:center;
         color:#999; font-size:12px;
@@ -679,122 +880,68 @@
     `;
 
     document.documentElement.append(style, panel);
+// GRG_PANEL_DRAG_V1
+const grgDragHeader = panel.querySelector(".grg-head");
 
-    // Restore the last saved panel position.
-    try {
-      const savedPositionData = await chrome.storage.local.get("grgPanelPosition");
-      const savedPosition = savedPositionData?.grgPanelPosition;
+if (grgDragHeader && !grgDragHeader.dataset.grgDragReady) {
+  grgDragHeader.dataset.grgDragReady = "true";
+  grgDragHeader.style.cursor = "move";
+  grgDragHeader.style.userSelect = "none";
 
-      if (
-        savedPosition &&
-        Number.isFinite(savedPosition.left) &&
-        Number.isFinite(savedPosition.top)
-      ) {
-        const panelWidth = Math.min(380, Math.max(100, window.innerWidth - 24));
-        const panelHeight = Math.min(680, Math.max(100, window.innerHeight * 0.82));
-        const maxLeft = Math.max(8, window.innerWidth - panelWidth - 8);
-        const maxTop = Math.max(8, window.innerHeight - panelHeight - 8);
+  let grgDragState = null;
 
-        panel.style.left = `${Math.max(8, Math.min(savedPosition.left, maxLeft))}px`;
-        panel.style.top = `${Math.max(8, Math.min(savedPosition.top, maxTop))}px`;
-        panel.style.right = "auto";
-        panel.style.bottom = "auto";
-      }
-    } catch (error) {
-      console.warn("GRG panel position could not be restored:", error);
-    }
+  grgDragHeader.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
 
-    const dragHeader = panel.querySelector(".grg-head");
-    let dragState = null;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("a, button, input, select, textarea, [role='button']")
+    ) return;
 
-    function getClampedPanelPosition(left, top) {
-      const rect = panel.getBoundingClientRect();
-      const width = rect.width || Math.min(380, window.innerWidth - 24);
-      const height = rect.height || Math.min(680, window.innerHeight * 0.82);
+    const rect = panel.getBoundingClientRect();
 
-      return {
-        left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
-        top: Math.max(8, Math.min(top, window.innerHeight - height - 8))
-      };
-    }
+    grgDragState = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: rect.left,
+      top: rect.top
+    };
 
-    function movePanelTo(left, top) {
-      const position = getClampedPanelPosition(left, top);
+    panel.style.left = rect.left + "px";
+    panel.style.top = rect.top + "px";
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
 
-      panel.style.left = `${position.left}px`;
-      panel.style.top = `${position.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
+    grgDragHeader.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
 
-      return position;
-    }
+  grgDragHeader.addEventListener("pointermove", event => {
+    if (!grgDragState || event.pointerId !== grgDragState.pointerId) return;
 
-    async function savePanelPosition() {
-      const rect = panel.getBoundingClientRect();
+    const dx = event.clientX - grgDragState.startX;
+    const dy = event.clientY - grgDragState.startY;
 
-      try {
-        await chrome.storage.local.set({
-          grgPanelPosition: {
-            left: Math.round(rect.left),
-            top: Math.round(rect.top)
-          }
-        });
-      } catch (error) {
-        console.warn("GRG panel position could not be saved:", error);
-      }
-    }
+    const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
+    const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
 
-    dragHeader.addEventListener("pointerdown", event => {
-      if (event.button !== 0) return;
-      if (event.target.closest("button, a, input, select, textarea")) return;
+    const left = Math.min(maxLeft, Math.max(0, grgDragState.left + dx));
+    const top = Math.min(maxTop, Math.max(0, grgDragState.top + dy));
 
-      const rect = panel.getBoundingClientRect();
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+  });
 
-      dragState = {
-        pointerId: event.pointerId,
-        offsetX: event.clientX - rect.left,
-        offsetY: event.clientY - rect.top
-      };
+  const grgStopDrag = event => {
+    if (!grgDragState || event.pointerId !== grgDragState.pointerId) return;
+    grgDragState = null;
+  };
 
-      panel.style.left = `${rect.left}px`;
-      panel.style.top = `${rect.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-
-      try {
-        dragHeader.setPointerCapture(event.pointerId);
-      } catch (_) {}
-
-      event.preventDefault();
-    });
-
-    dragHeader.addEventListener("pointermove", event => {
-      if (!dragState || event.pointerId !== dragState.pointerId) return;
-
-      movePanelTo(
-        event.clientX - dragState.offsetX,
-        event.clientY - dragState.offsetY
-      );
-    });
-
-    async function finishPanelDrag(event) {
-      if (!dragState || event.pointerId !== dragState.pointerId) return;
-
-      dragState = null;
-      await savePanelPosition();
-    }
-
-    dragHeader.addEventListener("pointerup", finishPanelDrag);
-    dragHeader.addEventListener("pointercancel", finishPanelDrag);
-
-    window.addEventListener("resize", () => {
-      if (panel.hidden || getComputedStyle(panel).display === "none") return;
-      if (!panel.style.left || !panel.style.top) return;
-
-      const rect = panel.getBoundingClientRect();
-      movePanelTo(rect.left, rect.top);
-      savePanelPosition();
-    });
+  grgDragHeader.addEventListener("pointerup", grgStopDrag);
+  grgDragHeader.addEventListener("pointercancel", grgStopDrag);
+}
 
     function formatTime(value) {
       if (!value || typeof value !== "object") return "Time remaining unavailable";
@@ -816,7 +963,22 @@
       parent.append(item);
     }
 
-    async function loadChallenges() {
+    function canPlayTurbo(challenge, nowSeconds = Math.floor(Date.now() / 1000)) {
+      const turbo = challenge?.turbo;
+      const state = turbo?.state;
+      const timerReady = state === "TIMER" &&
+        typeof turbo?.time_to_open === "number" &&
+        turbo.time_to_open <= nowSeconds;
+
+      return Number(challenge?.closeTime) > nowSeconds &&
+        (turbo?.mode === "classic" || turbo?.mode === "snap") &&
+        (state === "FREE" || state === "IN_PROGRESS" || timerReady);
+    }
+
+    async function loadChallenges(options = {}) {
+      const preserveScroll = options.preserveScroll !== false;
+      const previousScrollTop = preserveScroll ? list.scrollTop : 0;
+
       refresh.disabled = true;
       status.textContent = "Loading active challenges...";
       list.replaceChildren();
@@ -880,6 +1042,7 @@
         for (const challenge of challenges) {
           const card = document.createElement("article");
           card.className = "grg-card";
+          card.dataset.challengeId = String(challenge.id);
 
           const top = document.createElement("div");
           top.className = "grg-card-top";
@@ -887,6 +1050,42 @@
           const name = document.createElement("div");
           name.className = "grg-name";
           name.textContent = challenge.title;
+
+          // Auto Exposure inclusion is stored per challenge ID.
+          // Every challenge remains included by default for existing users.
+          const challengeIdKey = String(challenge.id);
+          const autoInclude = document.createElement("input");
+          autoInclude.type = "checkbox";
+          autoInclude.checked = excludedChallenges[challengeIdKey] !== true;
+          autoInclude.title = "Include this competition in automatic exposure voting";
+          autoInclude.setAttribute("aria-label", "Include in Auto Exposure");
+          autoInclude.style.marginRight = "8px";
+          autoInclude.style.flexShrink = "0";
+          name.style.display = "flex";
+          name.style.alignItems = "center";
+          name.prepend(autoInclude);
+          autoInclude.addEventListener("change", async () => {
+            const nextExcluded = !autoInclude.checked;
+            autoInclude.disabled = true;
+            try {
+              const saved = await chrome.runtime.sendMessage({
+                type: "GRG_SET_AUTO_EXPOSURE_EXCLUSION",
+                challengeId: challenge.id,
+                excluded: nextExcluded
+              });
+              if (!saved?.ok) throw new Error(saved?.error || "Could not save challenge selection.");
+              excludedChallenges[challengeIdKey] = nextExcluded;
+              if (!nextExcluded) delete excludedChallenges[challengeIdKey];
+              status.textContent = nextExcluded
+                ? "Auto Exposure disabled for this competition."
+                : "Competition included in Auto Exposure.";
+            } catch (error) {
+              autoInclude.checked = !nextExcluded;
+              status.textContent = error?.message || "Could not save challenge selection.";
+            } finally {
+              autoInclude.disabled = false;
+            }
+          });
 
           const exposure = document.createElement("div");
           exposure.className = "grg-exposure";
@@ -935,9 +1134,74 @@
             });
           }
 
-          bottom.append(time, vote);
+          const actions = document.createElement("div");
+          actions.className = "grg-actions";
+
+          const turboButton = document.createElement("button");
+          turboButton.type = "button";
+          turboButton.className = "grg-turbo";
+          turboButton.textContent = "TURBO";
+
+          const turboState = challenge.turbo?.state || "UNAVAILABLE";
+          const turboMode = challenge.turbo?.mode || "unknown";
+          const turboPlayable = canPlayTurbo(challenge);
+          turboButton.disabled = !turboPlayable;
+          turboButton.title = turboPlayable
+            ? `Play ${turboMode.toUpperCase()} TURBO manually.`
+            : `${turboMode.toUpperCase()} TURBO unavailable (${turboState}).`;
+
+          turboButton.addEventListener("click", async () => {
+            if (turboButton.disabled) return;
+            turboButton.disabled = true;
+            turboButton.textContent = "PLAYING...";
+            status.textContent = `Playing ${turboMode.toUpperCase()} TURBO: ${challenge.title}`;
+
+            try {
+              const sessionToken = readSessionToken();
+              if (!sessionToken) throw new Error("Session token unavailable. Please sign in again.");
+
+              const result = await chrome.runtime.sendMessage({
+                type: "GRG_PLAY_TURBO",
+                sessionToken,
+                challengeId: challenge.id
+              });
+              if (!result?.ok) throw new Error(result?.error || "TURBO failed.");
+
+              await loadChallenges();
+              if (result.mode === "snap") {
+                status.textContent = result.completed
+                  ? `SNAP TURBO COMPLETE: ${challenge.title} | YES ${result.answered}/10`
+                  : `SNAP TURBO completion not confirmed: ${challenge.title}`;
+              } else {
+                status.textContent = result.won
+                  ? `Classic TURBO WON: ${challenge.title}`
+                  : `Classic TURBO finished: ${challenge.title} | Correct ${result.correct}/${result.played}`;
+              }
+            } catch (error) {
+              status.textContent = error?.message || "Classic TURBO failed.";
+              turboButton.disabled = false;
+              turboButton.textContent = "TURBO";
+            }
+          });
+
+          actions.append(vote, turboButton);
+          bottom.append(time, actions);
           card.append(top, progress, meta, bottom);
           list.append(card);
+        }
+
+        if (preserveScroll) {
+          // Restore the exact list offset after all cards have been rebuilt.
+          // Disable native scroll anchoring so the browser cannot shift it again.
+          list.style.overflowAnchor = "none";
+          const restoreScroll = () => {
+            const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+            list.scrollTop = Math.min(previousScrollTop, maxScroll);
+          };
+          requestAnimationFrame(() => {
+            restoreScroll();
+            requestAnimationFrame(restoreScroll);
+          });
         }
 
         return true;
@@ -955,7 +1219,24 @@
       }
     }
 
-    refresh.addEventListener("click", loadChallenges);
+    // Refresh the visible dashboard after the background Auto Exposure check.
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (message?.type !== "GRG_AUTO_EXPOSURE_REFRESH") return;
+      if (panel.hidden || panel.style.display === "none") {
+        panel.dataset.grgRefreshPending = "true";
+        sendResponse({ ok: true, skipped: true });
+        return;
+      }
+      loadChallenges({ preserveScroll: true }).then(ok => sendResponse({ ok: ok === true }))
+        .catch(error => sendResponse({ ok: false, error: error?.message || "Dashboard refresh failed." }));
+      return true;
+    });
+
+    panel.__grgRefreshDashboard = loadChallenges;
+
+    refresh.addEventListener("click", () =>
+      loadChallenges({ preserveScroll: true })
+    );
 
     minimize.addEventListener("click", () => {
       panel.classList.toggle("grg-collapsed");
@@ -969,6 +1250,10 @@
     loadChallenges();
   }
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === "GRG_GET_AUTO_EXPOSURE_TOKEN") {
+      sendResponse({ token: readSessionToken() });
+      return;
+    }
     if (message?.type !== "GRG_TOGGLE_PANEL") return;
 
     (async () => {
@@ -990,6 +1275,10 @@
         panel.hidden = false;
         panel.style.removeProperty("display");
         panel.classList.remove("grg-collapsed");
+        if (panel.dataset.grgRefreshPending === "true") {
+          delete panel.dataset.grgRefreshPending;
+          panel.__grgRefreshDashboard?.({ preserveScroll: true });
+        }
       } else {
         panel.hidden = true;
         panel.style.setProperty("display", "none", "important");
