@@ -2,7 +2,7 @@
 
 A Chrome extension for controlled manual voting, optional automatic exposure filling, and manual TURBO play on GuruShots.
 
-**Version:** 0.3.0
+**Version:** 0.3.1
 
 ## Dashboard
 
