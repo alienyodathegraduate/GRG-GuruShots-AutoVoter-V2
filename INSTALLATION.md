@@ -1,6 +1,6 @@
 # GRG AutoVoter V2 - Installation Guide
 
-**Version:** 0.3.0
+**Version:** 0.3.2
 
 ## Requirements
 
@@ -65,11 +65,11 @@ Auto Exposure is optional and OFF by default.
 1. Open the dashboard.
 2. Enable **Auto Exposure**.
 3. Set **Start Voting Below (%)** (default 50%; configurable from 1 to 100).
-4. Set the normal check interval (default 10 minutes; configurable from 1 to 60 minutes).
-5. Choose the final-phase threshold (default 10 minutes; available options are 5, 10, 12, 15, 20, and 30 minutes).
+4. Set the normal check interval (default 3 minutes; configurable from 1 to 60 minutes).
+5. Choose the final-phase threshold (default 3 minutes; available options are 5, 10, 12, 15, 20, and 30 minutes).
 6. Use the checkbox beside each challenge to include or exclude it from Auto Exposure. All challenges are included by default. Your choices persist by challenge ID.
 
-Auto Exposure checks fresh server data and starts only when a challenge's exposure is strictly below the configured threshold. Once triggered, it fills exposure to a fixed 100% target. Challenges at or above the trigger are skipped; challenges already at 100% are not submitted.
+Auto Exposure checks fresh server data and starts only when a challenge's exposure is strictly below the configured threshold. Once triggered, it fills exposure to a estimated 105% selection target to provide a safety margin above 100%. Challenges at or above the trigger are skipped; challenges already at 100% are not submitted.
 
 During the configured final-phase window, the scheduler checks every 30 seconds. Outside that window, it uses the selected normal interval. The countdown beside **Refresh** displays the next scheduled check and does not start checks itself.
 
@@ -82,7 +82,7 @@ Keep an authenticated GuruShots tab open while using the extension.
 - Auto Exposure is OFF by default and must be enabled by the user.
 - Manual VOTE is one-shot and user-initiated. TURBO gameplay is started manually with the TURBO button; its selections are then played automatically.
 - Auto Exposure only processes active, joined challenges with voting open and fresh exposure below the configured trigger.
-- The completion target is fixed at 100%.
+- The completion target is estimated toward 105% for a safety margin above 100%.
 - Auto Exposure does not use paid unlocks or coins.
 - The dashboard opens when you click the Chrome toolbar icon.
 - The extension requires an authenticated GuruShots tab to obtain the session token.
