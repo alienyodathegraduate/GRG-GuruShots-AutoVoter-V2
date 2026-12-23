@@ -69,7 +69,7 @@ Auto Exposure is optional and OFF by default.
 5. Choose the final-phase threshold (default 3 minutes; available options are 5, 10, 12, 15, 20, and 30 minutes).
 6. Use the checkbox beside each challenge to include or exclude it from Auto Exposure. All challenges are included by default. Your choices persist by challenge ID.
 
-Auto Exposure checks fresh server data and starts only when a challenge's exposure is strictly below the configured threshold. Once triggered, it fills exposure to a estimated 105% selection target to provide a safety margin above 100%. Challenges at or above the trigger are skipped; challenges already at 100% are not submitted.
+Auto Exposure checks fresh server data and starts only when a challenge's exposure is strictly below the configured threshold. Once triggered, it fills exposure to an estimated 105% selection target to provide a safety margin above 100%. Challenges at or above the trigger are skipped; challenges already at 100% are not submitted.
 
 During the configured final-phase window, the scheduler checks every 30 seconds. Outside that window, it uses the selected normal interval. The countdown beside **Refresh** displays the next scheduled check and does not start checks itself.
 
@@ -82,7 +82,7 @@ Keep an authenticated GuruShots tab open while using the extension.
 - Auto Exposure is OFF by default and must be enabled by the user.
 - Manual VOTE is one-shot and user-initiated. TURBO gameplay is started manually with the TURBO button; its selections are then played automatically.
 - Auto Exposure only processes active, joined challenges with voting open and fresh exposure below the configured trigger.
-- The completion target is estimated toward 105% for a safety margin above 100%.
+- The selector aims for an estimated 105% exposure to provide a safety margin above 100%, while respecting GuruShots voting and image limits.
 - Auto Exposure does not use paid unlocks or coins.
 - The dashboard opens when you click the Chrome toolbar icon.
 - The extension requires an authenticated GuruShots tab to obtain the session token.
