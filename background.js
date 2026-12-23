@@ -4,9 +4,10 @@ const DEFAULTS = {
   randomize: true,
   sessionState: "stopped",
   autoExposureEnabled: false,
-  autoExposureIntervalMinutes: 10,
+  autoExposureIntervalMinutes: 3,
   lastMinuteThreshold: 10,
-  autoExposureExcludedChallenges: {}
+  autoExposureIncludedChallenges: {},
+  autoExposureStartedChallenges: {}
 };
 
 const GRG_CHALLENGE_RUN_LOCKS = new Set();
@@ -49,7 +50,7 @@ grgEnsureMobileApiUserAgentRule().catch(error => {
 
 function grgGetAutoExposureIntervalMinutes(value) {
   const minutes = Number(value);
-  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 60 ? minutes : 10;
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 60 ? minutes : 3;
 }
 
 function grgGetLastMinuteThreshold(value) {
@@ -75,7 +76,9 @@ async function grgScheduleAutoExposureCycle(delayMs = GRG_MIN_ALARM_DELAY_MS) {
 }
 
 async function grgEnsureAutoExposureAlarm() {
-  await grgScheduleAutoExposureCycle(GRG_MIN_ALARM_DELAY_MS);
+  const settings = await chrome.storage.local.get(DEFAULTS);
+  const intervalMs = grgGetAutoExposureIntervalMinutes(settings.autoExposureIntervalMinutes) * 60 * 1000;
+  await grgScheduleAutoExposureCycle(intervalMs);
 }
 
 chrome.runtime.onStartup.addListener(() => { grgEnsureAutoExposureAlarm().catch(console.error); });
@@ -83,13 +86,16 @@ chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === GRG_AUTO_EXPOSURE_ALARM) grgRunAutoExposureCycle().catch(console.error);
 });
 
-async function grgNotifyAutoExposureDashboardRefresh() {
+async function grgNotifyAutoExposureDashboardRefresh(challengeUpdates = []) {
   const tabs = await chrome.tabs.query({
     url: ["https://gurushots.com/*", "https://www.gurushots.com/*"]
   });
   await Promise.all(tabs.filter(tab => tab.id).map(async tab => {
     try {
-      await chrome.tabs.sendMessage(tab.id, { type: "GRG_AUTO_EXPOSURE_REFRESH" });
+      await chrome.tabs.sendMessage(tab.id, {
+        type: "GRG_AUTO_EXPOSURE_REFRESH",
+        challengeUpdates
+      });
     } catch {}
   }));
 }
@@ -117,6 +123,30 @@ async function grgPostApi(endpoint, token, body) {
   return data;
 }
 
+async function grgFetchUpdatedActiveChallenges(token, challengeIds) {
+  const ids = [...new Set((Array.isArray(challengeIds) ? challengeIds : [])
+    .map(Number)
+    .filter(id => Number.isSafeInteger(id) && id > 0))];
+
+  if (!ids.length) return [];
+
+  const params = new URLSearchParams();
+  ids.forEach((id, index) => {
+    params.append(`challenge_ids[${index}]`, String(id));
+  });
+
+  const data = await grgPostApi(
+    "get_my_active_challenges_update",
+    token,
+    params
+  );
+
+  if (data.success !== true || !Array.isArray(data.challenges)) {
+    throw new Error("get_my_active_challenges_update returned an invalid response.");
+  }
+
+  return data.challenges;
+}
 // CLEAN architecture: the Mobile endpoint is authoritative for challenge
 // ranking/exposure; the WEB endpoint contributes only fields missing or
 // unreliable in the Mobile response (notably TURBO state and mode).
@@ -230,7 +260,7 @@ function grgGetNextAutoExposureDelayMs(challenges, freshById, settings, nowMs = 
 async function grgRunAutoExposureCycle() {
   if (GRG_AUTO_EXPOSURE_CYCLE_RUNNING) return;
   GRG_AUTO_EXPOSURE_CYCLE_RUNNING = true;
-  let scheduleDelayMs = 10 * 60 * 1000;
+  let scheduleDelayMs = 3 * 60 * 1000;
   try {
   const settings = await chrome.storage.local.get(DEFAULTS);
   scheduleDelayMs = grgGetAutoExposureIntervalMinutes(settings.autoExposureIntervalMinutes) * 60 * 1000;
@@ -249,9 +279,12 @@ async function grgRunAutoExposureCycle() {
   // and close_time; no get_my_active_challenges_update request is needed.
   const freshById = new Map(activeChallenges.map(challenge => [Number(challenge.id), challenge]));
   scheduleDelayMs = grgGetNextAutoExposureDelayMs(activeChallenges, freshById, settings);
-  const excluded = settings.autoExposureExcludedChallenges &&
-    typeof settings.autoExposureExcludedChallenges === "object"
-      ? settings.autoExposureExcludedChallenges : {};
+  const included = settings.autoExposureIncludedChallenges &&
+    typeof settings.autoExposureIncludedChallenges === "object"
+      ? settings.autoExposureIncludedChallenges : {};
+  const started = settings.autoExposureStartedChallenges &&
+    typeof settings.autoExposureStartedChallenges === "object"
+      ? { ...settings.autoExposureStartedChallenges } : {};
   const cycleAudit = [];
   let dashboardRefreshNeeded = false;
   const now = Math.floor(Date.now()/1000);
@@ -261,8 +294,14 @@ async function grgRunAutoExposureCycle() {
     const id = Number(item.id);
     const audit = { id, title: String(item.title || ""), result: "checking" };
     cycleAudit.push(audit);
-    // Per-challenge Auto Exposure opt-out. Manual VOTE and TURBO are unaffected.
-    if (excluded[String(id)] === true) { audit.result = "excluded-by-checkbox"; continue; }
+    // Auto Exposure requires explicit per-challenge opt-in.
+    // Manual VOTE and TURBO are unaffected.
+    const challengeIdKey = String(id);
+    if (included[challengeIdKey] !== true) {
+      audit.result = "not-selected-by-checkbox";
+      delete started[challengeIdKey];
+      continue;
+    }
     if (GRG_CHALLENGE_RUN_LOCKS.has(id)) { audit.result = "already-running"; continue; }
     const fresh = freshById.get(id);
     const closeTime = Number(fresh?.close_time ?? item.close_time);
@@ -275,38 +314,70 @@ async function grgRunAutoExposureCycle() {
       if (voteData.success !== true || voteData.voting?.is_voting_open !== true) { audit.result = "voting-closed-or-vote-data-failed"; continue; }
       const exposure = Number(voteData.voting?.exposure?.exposure_factor);
       if (!Number.isFinite(exposure)) { audit.result = "invalid-exposure"; continue; }
-      if (exposure >= 100) { audit.result = "already-at-100"; continue; }
-      // CLEAN principle: start only below the configured exposure trigger.
-      // Once started, the completion target is always fixed at 100%.
-      if (exposure >= startVotingBelow) { audit.result = "at-or-above-trigger"; continue; }
-      const ratio = Number(voteData.voting?.exposure?.vote_ratio);
+      if (exposure >= 100) {
+        audit.result = "already-at-100";
+        delete started[challengeIdKey];
+        continue;
+      }
+
+      // The configured threshold starts the challenge's voting cycle.
+      // Once started, continue on later cycles until exposure reaches 100%.
+      if (started[challengeIdKey] !== true) {
+        if (exposure >= startVotingBelow) {
+          audit.result = "waiting-for-trigger";
+          continue;
+        }
+        started[challengeIdKey] = true;
+      }
       const voteLimit = Math.floor(Number(voteData.voting?.vote_limit));
       const imagesLimit = Number(voteData.voting?.images_limit);
-      if (!Number.isFinite(ratio) || ratio<=0 || !Number.isFinite(voteLimit) || voteLimit<=0) { audit.result = "invalid-vote-limits"; continue; }
-      const caps=[voteLimit,200]; if(Number.isFinite(imagesLimit)&&imagesLimit>0)caps.push(Math.floor(imagesLimit));
-      const allowed=Math.min(...caps); if(!Number.isSafeInteger(allowed)||allowed<=0) { audit.result = "no-vote-capacity"; continue; }
-      const seen=new Set(), vertical=[], secondary=[], horizontal=[];
-      for(const p of (Array.isArray(voteData.images)?voteData.images:[])){
-        if(!p||typeof p.token!=="string"||!p.token.trim()||seen.has(p.token))continue;
-        seen.add(p.token);
-        const w=Number(p.width),h=Number(p.height);
-        const orientation=!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0?"unknown":h>w?"vertical":w>h?"horizontal":"square";
-        const adult=p.adult===true, entry={token:p.token,orientation,adult};
-        if(orientation==="vertical"&&!adult)vertical.push(entry);
-        else if(orientation==="square"||adult)secondary.push(entry);
-        else if(orientation==="horizontal")horizontal.push(entry);
+      if (!Number.isFinite(voteLimit) || voteLimit <= 0) {
+        audit.result = "invalid-vote-limits";
+        continue;
       }
-      const ordered=[...grgShuffle(vertical),...grgShuffle(secondary),...grgShuffle(horizontal)];
-      const finalPhase=(closeTime-now)>0&&(closeTime-now)<=threshold*60;
-      // Both phases share the configured CLEAN-style exposure trigger.
-      // The completion target is fixed at 100% and is not user-configurable.
-      const phaseRule = finalPhase
-        ? { name: "lastminute", trigger: startVotingBelow, target: 100 }
-        : { name: "normal", trigger: startVotingBelow, target: 100 };
-      if(exposure>=phaseRule.trigger) { audit.result = "at-or-above-phase-trigger"; continue; }
-      const needed=Math.ceil(Math.max(0,phaseRule.target-exposure)/ratio);
-      const tokens=ordered.slice(0,Math.min(needed,allowed)).map(p=>p.token);
-      if(!tokens.length) { audit.result = "no-eligible-photo-tokens"; continue; }
+      const caps = [voteLimit, 200];
+      if (Number.isFinite(imagesLimit) && imagesLimit > 0) {
+        caps.push(Math.floor(imagesLimit));
+      }
+      const allowed = Math.min(...caps);
+      if (!Number.isSafeInteger(allowed) || allowed <= 0) {
+        audit.result = "no-vote-capacity";
+        continue;
+      }
+
+      // CLEAN selection model: each WEB photo contributes its own image.ratio.
+      // Keep WEB tokens for the existing WEB submit_votes endpoint.
+      const seen = new Set();
+      const candidates = [];
+      for (const photo of (Array.isArray(voteData.images) ? voteData.images : [])) {
+        if (!photo || typeof photo.token !== "string" || !photo.token.trim() || seen.has(photo.token)) {
+          continue;
+        }
+        seen.add(photo.token);
+        const imageRatio = Number(photo.ratio);
+        if (!Number.isFinite(imageRatio) || imageRatio <= 0) continue;
+        candidates.push({ token: photo.token, ratio: imageRatio });
+      }
+
+      // Aim for a small safety margin above 100% because the real
+      // exposure can finish slightly below the per-image ratio estimate.
+      const selectionTargetExposure = 105;
+      const ordered = grgShuffle(candidates);
+      const selected = [];
+      let estimatedExposure = exposure;
+      for (const photo of ordered) {
+        if (estimatedExposure >= selectionTargetExposure || selected.length >= allowed) break;
+        selected.push(photo);
+        estimatedExposure += photo.ratio;
+      }
+
+      const finalPhase = (closeTime - now) > 0 && (closeTime - now) <= threshold * 60;
+      if (!selected.length) {
+        audit.result = candidates.length ? "no-vote-capacity" : "no-usable-image-ratios";
+        continue;
+      }
+      const tokens = selected.map(photo => photo.token);
+      const estimatedTargetReached = estimatedExposure >= selectionTargetExposure;
       const body=new URLSearchParams(); body.set("c_id",String(id)); body.set("c_token","");
       tokens.forEach((v,i)=>{body.set(`tokens[${i}]`,v);body.set(`viewed_tokens[${i}]`,v);});
       let confirmed=false;
@@ -317,8 +388,13 @@ async function grgRunAutoExposureCycle() {
       if(!confirmed) {
         audit.result = "submission-unconfirmed";
       } else {
-        audit.result = "votes-confirmed";
+        audit.result = estimatedTargetReached
+          ? "votes-confirmed-estimated-105"
+          : "votes-confirmed-partial";
         audit.submittedCount = tokens.length;
+        audit.estimatedExposureAfterBatch = Number(estimatedExposure.toFixed(2));
+        audit.estimatedTargetReached = estimatedTargetReached;
+        audit.finalPhase = finalPhase;
         dashboardRefreshNeeded = true;
       }
     } catch (error) {
@@ -327,16 +403,27 @@ async function grgRunAutoExposureCycle() {
       console.warn("GRG Auto Exposure cycle skipped:",id,error?.message||error);
     } finally { GRG_CHALLENGE_RUN_LOCKS.delete(id); }
   }
-  // Refresh the dashboard only after GuruShots explicitly confirms a vote batch.
-  // The dashboard fetches each challenge's fresh ranking separately.
+    // Fetch authoritative WEB rankings after GuruShots confirms a vote batch.
   if (dashboardRefreshNeeded) {
-    await grgNotifyAutoExposureDashboardRefresh();
+    let challengeUpdates = [];
+    try {
+      challengeUpdates = await grgFetchUpdatedActiveChallenges(
+        token,
+        activeChallenges.map(challenge => challenge.id)
+      );
+    } catch (error) {
+      console.warn("GRG Auto Exposure ranking refresh failed:", error?.message || error);
+    }
+    await grgNotifyAutoExposureDashboardRefresh(challengeUpdates);
   }
   scheduleDelayMs = grgGetNextAutoExposureDelayMs(activeChallenges, freshById, settings, Date.now());
   await chrome.storage.local.set({
+    autoExposureStartedChallenges: started,
     autoExposureLastCycleAudit: {
       checkedAt: new Date().toISOString(),
-      selectedCount: activeChallenges.length - cycleAudit.filter(item => item.result === "excluded-by-checkbox").length,
+      selectedCount: activeChallenges.filter(challenge =>
+        included[String(Number(challenge.id))] === true
+      ).length,
       results: cycleAudit
     }
   });
@@ -366,6 +453,11 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "GRG_GET_VERSION") {
+    sendResponse({ version: chrome.runtime.getManifest().version });
+    return;
+  }
+
   if (message?.type === "GRG_GET_SETTINGS") {
     chrome.storage.local.get(DEFAULTS).then(sendResponse);
     return true;
@@ -381,29 +473,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message?.type === "GRG_SET_AUTO_EXPOSURE_EXCLUSION") {
+  if (message?.type === "GRG_SET_AUTO_EXPOSURE_INCLUSION") {
     (async () => {
       const challengeId = Number(message.challengeId);
       if (!Number.isSafeInteger(challengeId) || challengeId <= 0) {
         sendResponse({ ok: false, error: "Invalid challenge ID." });
         return;
       }
-      const current = await chrome.storage.local.get(["autoExposureExcludedChallenges"]);
-      const excluded = current.autoExposureExcludedChallenges &&
-        typeof current.autoExposureExcludedChallenges === "object"
-          ? { ...current.autoExposureExcludedChallenges } : {};
+
+      const current = await chrome.storage.local.get([
+        "autoExposureIncludedChallenges",
+        "autoExposureStartedChallenges"
+      ]);
+
+      const included = current.autoExposureIncludedChallenges &&
+        typeof current.autoExposureIncludedChallenges === "object"
+          ? { ...current.autoExposureIncludedChallenges } : {};
+
+      const started = current.autoExposureStartedChallenges &&
+        typeof current.autoExposureStartedChallenges === "object"
+          ? { ...current.autoExposureStartedChallenges } : {};
+
       const key = String(challengeId);
-      if (message.excluded === true) excluded[key] = true;
-      else delete excluded[key];
-      await chrome.storage.local.set({ autoExposureExcludedChallenges: excluded });
-      sendResponse({ ok: true, challengeId, excluded: excluded[key] === true });
+
+      if (message.included === true) {
+        included[key] = true;
+      } else {
+        delete included[key];
+        delete started[key];
+      }
+
+      await chrome.storage.local.set({
+        autoExposureIncludedChallenges: included,
+        autoExposureStartedChallenges: started
+      });
+
+      sendResponse({
+        ok: true,
+        challengeId,
+        included: included[key] === true
+      });
     })().catch(error => sendResponse({
       ok: false,
       error: error?.message || "Could not save the Auto Exposure challenge selection."
     }));
     return true;
   }
-
   if (message?.type === "GRG_SET_AUTO_EXPOSURE") {
     (async () => {
       const enabled = message.enabled === true;
