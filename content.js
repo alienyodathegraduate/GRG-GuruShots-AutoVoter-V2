@@ -429,9 +429,9 @@
     const settings = await chrome.runtime.sendMessage({
       type: "GRG_GET_SETTINGS"
     });
-    const excludedChallenges = settings?.autoExposureExcludedChallenges &&
-      typeof settings.autoExposureExcludedChallenges === "object"
-        ? { ...settings.autoExposureExcludedChallenges } : {};
+    const includedChallenges = settings?.autoExposureIncludedChallenges &&
+      typeof settings.autoExposureIncludedChallenges === "object"
+        ? { ...settings.autoExposureIncludedChallenges } : {};
 
     if (document.getElementById("grg-autovoter-panel")) return;
 
@@ -446,6 +446,10 @@
     const title = document.createElement("strong");
     title.textContent = "GRG AutoVoter";
 
+    const brand = document.createElement("div");
+    brand.className = "grg-brand";
+    brand.append(title);
+
     const supportButton = document.createElement("a");
     supportButton.className = "grg-support";
     supportButton.href = "https://ko-fi.com/grgautovoter";
@@ -455,7 +459,7 @@
 
     const headerLeft = document.createElement("div");
     headerLeft.className = "grg-header-left";
-    headerLeft.append(title, supportButton);
+    headerLeft.append(brand, supportButton);
 
     const headerRight = document.createElement("div");
     headerRight.className = "grg-header-right";
@@ -563,7 +567,7 @@
     normalInput.min = "1";
     normalInput.max = "60";
     normalInput.step = "1";
-    normalInput.value = String(settings?.autoExposureIntervalMinutes || 10);
+    normalInput.value = String(settings?.autoExposureIntervalMinutes || 3);
     normalInput.title = "Normal check interval in minutes";
     normalInput.setAttribute("aria-label", "Normal check interval in minutes");
 
@@ -622,7 +626,7 @@
     });
     normalInput.addEventListener("change",async()=>{
       try { await saveAutoExposureSettings(); }
-      catch(e) { status.textContent=e.message; normalInput.value=String(settings?.autoExposureIntervalMinutes||10); }
+      catch(e) { status.textContent=e.message; normalInput.value=String(settings?.autoExposureIntervalMinutes||3); }
     });
     finalSelect.addEventListener("change",async()=>{
       try { await saveAutoExposureSettings(); }
@@ -644,7 +648,10 @@
     note.textContent =
       "Manual VOTE is one batch per click. Auto Exposure is optional and OFF by default; uncertain submissions are never retried.";
 
-    footer.append(note);
+    const version = document.createElement("span");
+    version.className = "grg-version";
+    version.textContent = "v0.3.1";
+    footer.append(note, version);
     panel.append(header, main, footer);
 
     const style = document.createElement("style");
@@ -678,12 +685,23 @@
         border-bottom:1px solid #292929;
       }
       #grg-autovoter-panel .grg-head strong {
+        display:block; text-align:center;
         color:#FFC928; font-size:15px;
         letter-spacing:.3px;
       }
       #grg-autovoter-panel .grg-header-left {
         display:flex; align-items:center; gap:9px;
         min-width:0;
+      }
+      #grg-autovoter-panel .grg-brand {
+        display:flex; flex-direction:column;
+        align-items:center; gap:2px; min-width:0;
+      }
+      #grg-autovoter-panel .grg-version {
+        display:block; margin-top:5px;
+        color:#777; font-size:9px;
+        line-height:1; letter-spacing:.25px;
+        font-weight:normal; text-align:center;
       }
       #grg-autovoter-panel .grg-header-right {
         display:flex; align-items:center; gap:7px;
@@ -757,7 +775,8 @@
         max-width:100%;
         box-sizing:border-box;
         background:#242424;
-        color:#eee;
+        color:#FFC928;
+        caret-color:#FFC928;
         border:1px solid #555;
         border-radius:5px;
         padding:5px 6px;
@@ -999,8 +1018,29 @@ if (grgDragHeader && !grgDragHeader.dataset.grgDragReady) {
           throw new Error(result?.error || "Could not load challenges.");
         }
 
-        const challenges = Array.isArray(result.challenges)
-          ? result.challenges : [];
+        const updateById = new Map(
+          (Array.isArray(options.freshUpdates) ? options.freshUpdates : [])
+            .filter(item => Number.isSafeInteger(Number(item?.id)))
+            .map(item => [Number(item.id), item])
+        );
+
+        const challenges = (Array.isArray(result.challenges) ? result.challenges : [])
+          .map(challenge => {
+            const updated = updateById.get(Number(challenge.id));
+            const ranking = updated?.member?.ranking;
+            if (!ranking) return challenge;
+
+            return {
+              ...challenge,
+              exposure: Number(
+                ranking.exposure?.exposure_factor ??
+                ranking.total?.exposure ??
+                challenge.exposure
+              ),
+              votes: Number(ranking.total?.votes ?? challenge.votes),
+              rank: Number(ranking.total?.rank ?? challenge.rank)
+            };
+          });
 
         // Sort active challenges by remaining time, shortest first.
         const getRemainingMinutes = challenge => {
@@ -1051,12 +1091,12 @@ if (grgDragHeader && !grgDragHeader.dataset.grgDragReady) {
           name.className = "grg-name";
           name.textContent = challenge.title;
 
-          // Auto Exposure inclusion is stored per challenge ID.
-          // Every challenge remains included by default for existing users.
+          // Auto Exposure requires explicit opt-in, stored per challenge ID.
+          // Missing entries are unchecked by default.
           const challengeIdKey = String(challenge.id);
           const autoInclude = document.createElement("input");
           autoInclude.type = "checkbox";
-          autoInclude.checked = excludedChallenges[challengeIdKey] !== true;
+          autoInclude.checked = includedChallenges[challengeIdKey] === true;
           autoInclude.title = "Include this competition in automatic exposure voting";
           autoInclude.setAttribute("aria-label", "Include in Auto Exposure");
           autoInclude.style.marginRight = "8px";
@@ -1065,22 +1105,22 @@ if (grgDragHeader && !grgDragHeader.dataset.grgDragReady) {
           name.style.alignItems = "center";
           name.prepend(autoInclude);
           autoInclude.addEventListener("change", async () => {
-            const nextExcluded = !autoInclude.checked;
+            const nextIncluded = autoInclude.checked;
             autoInclude.disabled = true;
             try {
               const saved = await chrome.runtime.sendMessage({
-                type: "GRG_SET_AUTO_EXPOSURE_EXCLUSION",
+                type: "GRG_SET_AUTO_EXPOSURE_INCLUSION",
                 challengeId: challenge.id,
-                excluded: nextExcluded
+                included: nextIncluded
               });
               if (!saved?.ok) throw new Error(saved?.error || "Could not save challenge selection.");
-              excludedChallenges[challengeIdKey] = nextExcluded;
-              if (!nextExcluded) delete excludedChallenges[challengeIdKey];
-              status.textContent = nextExcluded
-                ? "Auto Exposure disabled for this competition."
-                : "Competition included in Auto Exposure.";
+              if (nextIncluded) includedChallenges[challengeIdKey] = true;
+              else delete includedChallenges[challengeIdKey];
+              status.textContent = nextIncluded
+                ? "Competition included in Auto Exposure."
+                : "Auto Exposure disabled for this competition.";
             } catch (error) {
-              autoInclude.checked = !nextExcluded;
+              autoInclude.checked = !nextIncluded;
               status.textContent = error?.message || "Could not save challenge selection.";
             } finally {
               autoInclude.disabled = false;
@@ -1227,7 +1267,10 @@ if (grgDragHeader && !grgDragHeader.dataset.grgDragReady) {
         sendResponse({ ok: true, skipped: true });
         return;
       }
-      loadChallenges({ preserveScroll: true }).then(ok => sendResponse({ ok: ok === true }))
+      loadChallenges({
+        preserveScroll: true,
+        freshUpdates: message.challengeUpdates
+      }).then(ok => sendResponse({ ok: ok === true }))
         .catch(error => sendResponse({ ok: false, error: error?.message || "Dashboard refresh failed." }));
       return true;
     });
