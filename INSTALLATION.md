@@ -66,7 +66,7 @@ Auto Exposure is optional and OFF by default.
 2. Enable **Auto Exposure**.
 3. Set **Start Voting Below (%)** (default 50%; configurable from 1 to 100).
 4. Set the normal check interval (default 3 minutes; configurable from 1 to 60 minutes).
-5. Choose the final-phase threshold (default 3 minutes; available options are 5, 10, 12, 15, 20, and 30 minutes).
+5. Choose the final-phase threshold (default 10 minutes; available options are 5, 10, 12, 15, 20, and 30 minutes).
 6. Use the checkbox beside each challenge to include or exclude it from Auto Exposure. All challenges are included by default. Your choices persist by challenge ID.
 
 Auto Exposure checks fresh server data and starts only when a challenge's exposure is strictly below the configured threshold. Once triggered, it fills exposure to an estimated 105% selection target to provide a safety margin above 100%. Challenges at or above the trigger are skipped; challenges already at 100% are not submitted.
