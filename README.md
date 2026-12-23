@@ -2,7 +2,7 @@
 
 A Chrome extension for controlled manual voting, optional automatic exposure filling, and manual TURBO play on GuruShots.
 
-**Version:** 0.3.1
+**Version:** 0.3.2
 
 ## Dashboard
 
@@ -24,11 +24,11 @@ The panel can be minimized while keeping its title and support link visible.
 - Validates photo tokens and vote limits before submission.
 - Optional **Auto Exposure**, disabled by default.
 - Configurable **Start Voting Below (%)** threshold (default 50%; range 1-100). A challenge is eligible only when fresh server exposure is strictly below the threshold.
-- Once triggered, Auto Exposure fills to a fixed 100% target. The target is not configurable.
+- Once triggered, Auto Exposure fills to a estimated 105% selection target to provide a safety margin above 100%. The target is not configurable.
 - Per-challenge Auto Exposure checkbox, enabled by default. Unchecking a challenge excludes it from Auto Exposure without affecting manual VOTE or TURBO.
 - Checkbox choices persist by challenge ID across refreshes and browser restarts.
-- Configurable normal check interval (1-60 minutes; default 10 minutes).
-- Configurable final-phase window (5, 10, 12, 15, 20, or 30 minutes; default 10 minutes). During this window, the scheduler checks every 30 seconds.
+- Configurable normal check interval (1-60 minutes; default 3 minutes).
+- Configurable final-phase window (5, 10, 12, 15, 20, or 30 minutes; default 3 minutes). During this window, the scheduler checks every 30 seconds.
 - A live countdown beside **Refresh** shows the time remaining until the next scheduled Auto Exposure check. It reads the existing Chrome alarm and does not create extra voting cycles.
 - Shared per-challenge execution lock prevents overlapping Auto Exposure, manual VOTE, and TURBO runs.
 - Auto Exposure is stopped for challenges that are closed, not joined, not open for voting, at or above the configured trigger, or already at 100%.
@@ -77,8 +77,8 @@ Auto Exposure is OFF by default. Enable it only when you want the extension to a
 2. Open the dashboard using the Chrome toolbar icon.
 3. Enable **Auto Exposure**.
 4. Set **Start Voting Below (%)**. The default is 50%; the allowed range is 1-100%.
-5. Set the normal check interval (default 10 minutes; configurable from 1 to 60 minutes).
-6. Choose the final-phase threshold (default 10 minutes).
+5. Set the normal check interval (default 3 minutes; configurable from 1 to 60 minutes).
+6. Choose the final-phase threshold (default 3 minutes).
 7. Use the checkbox beside each challenge to include or exclude it from Auto Exposure.
 
 Each cycle obtains fresh challenge and voting data before deciding whether to submit. A challenge is eligible only when its exposure is strictly below the configured trigger and voting is open. Once started, the target is fixed at 100%. At or above the trigger, the challenge is skipped; at 100%, no votes are submitted.
