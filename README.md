@@ -27,7 +27,7 @@ The panel can be minimized while keeping its title and support link visible.
 - Once triggered, Auto Exposure fills to an estimated 105% selection target to provide a safety margin above 100%. The target is not configurable.
 - Per-challenge Auto Exposure checkbox, enabled by default. Unchecking a challenge excludes it from Auto Exposure without affecting manual VOTE or TURBO.
 - Checkbox choices persist by challenge ID across refreshes and browser restarts.
-- Configurable normal check interval (1-60 minutes; default 10 minutes).
+- Configurable normal check interval (1-60 minutes; default 3 minutes).
 - Configurable final-phase window (5, 10, 12, 15, 20, or 30 minutes; default 10 minutes). During this window, the scheduler checks every 30 seconds.
 - A live countdown beside **Refresh** shows the time remaining until the next scheduled Auto Exposure check. It reads the existing Chrome alarm and does not create extra voting cycles.
 - Shared per-challenge execution lock prevents overlapping Auto Exposure, manual VOTE, and TURBO runs.
