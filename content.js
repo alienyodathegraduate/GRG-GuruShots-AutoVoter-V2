@@ -495,7 +495,7 @@
     timer.textContent = "--:--";
     timer.setAttribute("aria-label", "Time until next Auto Exposure check");
     timer.title = "Time until the next scheduled Auto Exposure check";
-    timer.style.cssText = "margin-left:auto;min-width:48px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;";
+    timer.style.cssText = "margin-left:auto;min-width:58px;text-align:right;font-size:16px;font-variant-numeric:tabular-nums;font-weight:700;color:#FFC928;";
 
     toolbar.append(refresh, timer);
 

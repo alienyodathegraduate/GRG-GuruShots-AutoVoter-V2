@@ -810,11 +810,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           throw new Error("SNAP session response is invalid or unsupported.");
         }
 
-        const images = sessionData.images;
+        // GuruShots returns image_id/member_id in snake_case. Normalize to the
+        // camelCase shape used by the rest of the V2 SNAP flow (as CLEAN does).
+        const images = sessionData.images.map(image => ({
+          ...image,
+          imageId: image?.image_id,
+          memberId: image?.member_id
+        }));
         const position = sessionData.position;
         const sessionId = String(sessionData.session_id);
-        if (images.some(image => !image || !image.imageId)) {
-          throw new Error("SNAP session contains an invalid image ID.");
+        if (images.some(image =>
+          !/^[a-f0-9]{32}$/i.test(image.imageId || "") ||
+          !/^[a-f0-9]{32}$/i.test(image.memberId || "")
+        )) {
+          throw new Error("SNAP session contains an invalid image ID or member ID.");
         }
         if (position === 10) {
           throw new Error("SNAP has 10 answered positions, but server completion was not confirmed.");
@@ -840,7 +849,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             completed = true;
           }
 
-          if (i < 9) await sleep(3500);
+          if (i < 9) await sleep(2000);
         }
 
         if (!completed) {
