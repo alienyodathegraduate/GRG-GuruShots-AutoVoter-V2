@@ -1,0 +1,47 @@
+name: Publish Chrome extension release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - background.js
+      - content.js
+      - manifest.json
+      - README.md
+      - INSTALLATION.md
+      - docs/index.html
+      - .github/workflows/publish-release.yml
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+      - name: Build extension ZIP
+        run: |
+          mkdir -p package
+          cp background.js content.js manifest.json package/
+          cp -R icons package/icons
+          cd package
+          zip -r ../GRG-AutoVoter-V2-v0.3.2.zip .
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3.2 GRG-AutoVoter-V2-v0.3.2.zip \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "GRG AutoVoter V2 v0.3.2" \
+            --notes "## What's new
+
+          - Auto Exposure default check interval is now 3 minutes (configurable).
+          - Improved selection safety margin: selects toward estimated 105% exposure while respecting GuruShots voting limits.
+          - Exposure numbers remain gold/yellow and bold.
+          - Extension version v0.3.2 is displayed centered in the footer.
+
+          Download the ZIP, extract it, then load the extracted folder containing manifest.json from chrome://extensions."

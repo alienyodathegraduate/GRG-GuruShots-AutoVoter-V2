@@ -650,7 +650,7 @@
 
     const version = document.createElement("span");
     version.className = "grg-version";
-    version.textContent = "v0.3.1";
+    version.textContent = "v0.3.2";
     footer.append(note, version);
     panel.append(header, main, footer);
 
