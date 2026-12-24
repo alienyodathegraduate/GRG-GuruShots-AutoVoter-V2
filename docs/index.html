@@ -29,10 +29,14 @@
     .disclaimer { font-size:.9rem; }
     footer { margin-top:32px; border-top:1px solid var(--line); padding-top:20px; color:var(--muted); font-size:.9rem; }
     a { color:var(--gold); }
+  
+    .home-link { display:inline-flex; align-items:center; gap:8px; margin:0 0 24px; padding:9px 14px; border:1px solid var(--gold, #d6ad45); border-radius:10px; color:var(--gold, #d6ad45); background:rgba(20,20,20,.72); text-decoration:none; font-size:12px; font-weight:800; letter-spacing:.06em; transition:background .18s ease, transform .18s ease; }
+    .home-link:hover { color:#111; background:var(--gold, #d6ad45); text-decoration:none; transform:translateY(-1px); }
   </style>
 </head>
 <body>
   <main>
+    <a class="home-link" href="https://alienyodathegraduate.github.io/" aria-label="Back to all GRG tools">← HOME | ALL GRG TOOLS</a>
     <div class="eyebrow">Chrome Extension · Version 0.3.2</div>
     <h1>GRG AutoVoter V2 for Chrome</h1>
     <p class="lead">A compact, independent Chrome extension for manual GuruShots voting, optional automatic exposure filling, and manual TURBO play. Auto Exposure is disabled by default and runs only when you enable it.</p>
